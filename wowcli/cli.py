@@ -1254,17 +1254,17 @@ class WorldClient:
         return opcode, body
 
     # --- handshake --------------------------------------------------------
-    def handshake(self, session_key, client_seed=None, realm_id=1):
+    def handshake(self, session_key, client_seed=None, realm_id=1, *, world_greeting="loa"):
         hdr = self.recv_exact(4)
         size, opc = struct.unpack("<HH", hdr)
         payload = self.recv_exact(size - 2)
         if opc != MSG_VERIFY_CONNECTIVITY:
             raise RuntimeError("expected connectivity, got 0x%X" % opc)
-        # Core's WorldSocket::InitializeHandler waits for exactly 2 + 47 + 1 = 50 bytes
-        # (ClientConnectionInitialize is 47 chars) and compares bytes[2..49] with the full
-        # string; the client must also send a trailing byte (the buffer must fill completely).
+        # LoA expects a padding byte outside the declared length. EmuCoach
+        # 8.1 consumes exactly the length-prefixed greeting instead.
         init_payload = b"WORLD OF WARCRAFT CONNECTION - CLIENT TO SERVER"
-        self.s.sendall(struct.pack("<H", len(init_payload)) + init_payload + b"\x00")
+        padding = b"" if world_greeting == "emucoach" else b"\x00"
+        self.s.sendall(struct.pack("<H", len(init_payload)) + init_payload + padding)
 
         op, body = self.read_packet()
         if op != SMSG_AUTH_CHALLENGE:
@@ -10812,7 +10812,7 @@ def relog_client(w, args_cli, wait=2.0):
     nw.plugins = w.plugins
     nw.bf_accept = w.bf_accept
     try:
-        nw.handshake(K, realm_id=args_cli.realm)
+        nw.handshake(K, realm_id=args_cli.realm, world_greeting=getattr(args_cli, "world_greeting", "loa"))
         target = characters.choose_login(nw, nw.char_enum(), str(guid))
         nw.bind_character(target)
         if not nw.player_login(target["guid"]):
@@ -11036,6 +11036,8 @@ def main():
                             help="Authentication port. Built-in default 3724.")
     connection.add_argument("--world-port", type=int, default=int(_default("MOP_WORLD_PORT", "world_port", 8085, local)),
                             help="World server port. Built-in default 8085.")
+    connection.add_argument("--world-greeting", choices=("loa", "emucoach"), default="loa",
+                            help="World connection greeting framing. Default loa. Use emucoach for EmuCoach 8.1.")
     connection.add_argument("--account", default=_default("MOP_ACCOUNT", "account", None, local),
                             help="Game account. Can also come from MOP_ACCOUNT or wowcli.local.json.")
     connection.add_argument("--password", default=_default("MOP_PASSWORD", "password", None, local),
@@ -11202,7 +11204,7 @@ def _open_world(args, key, event_log):
     world.plugins = args.plugin_host
     world.bf_accept = args.bf_accept
     try:
-        world.handshake(key, realm_id=args.realm)
+        world.handshake(key, realm_id=args.realm, world_greeting=getattr(args, "world_greeting", "loa"))
         if args.log_movement:
             atexit.register(attach_movement_log(world, args.log_movement, args.log_movement_out).summary)
     except BaseException:

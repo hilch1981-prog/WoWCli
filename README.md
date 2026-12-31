@@ -184,6 +184,26 @@ the default above. The JSON file is `wowcli.local.json` in the repository root, 
 `auth_port`, `world_port`, `soap_host`, `soap_port`, `soap_user`, `soap_pass`, `server_log`).
 It is ignored by git; keep credentials out of version control.
 
+### EmuCoach 8.1 on build 18414
+
+For a server that expects a length-prefixed world greeting without padding,
+pass `--world-greeting emucoach` on each invocation. The default `loa`
+keeps the original trailing byte. This switch changes only the world greeting,
+including on reconnect. It leaves account authentication and gameplay unchanged.
+
+With a test account configured as above, check the world connection and then
+enter a character:
+
+```powershell
+python -m wowcli --world-greeting emucoach --cmd login
+python -m wowcli --world-greeting emucoach --char NAME --event-log player1.jsonl
+```
+
+For a [party test](docs/gameplay/group.md), use a separate account, process,
+`WOWCLI_CONFIG` and event log for each character. Check `group-state` from each
+session after invitations and leadership transfers. Send `exit` to each client.
+Keep configuration and raw logs private.
+
 ## Usage
 
 ```
